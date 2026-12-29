@@ -977,13 +977,19 @@ def transform_regex(paragraph, regex, funcs, merge_runs=False):
                 split_run_in_two(paragraph, run, run_pos[1])
         # merge runs if needed (for example for hyperlinks that can be split into many runs because of the markers)
         if merge_runs:
-            runs = getRunsIndexFromPositions(paragraph, positions)
-            for i in range(len(runs)-1, 0, -1):
-                if runs[i] is None or runs[i][1] != 0 or runs[i-1] is None or runs[i-1][1] != 0:
+            # The end of a group is exclusive and may be past the last run.
+            # Locate its last character instead of merging in the following text.
+            starts = getRunsIndexFromPositions(paragraph, core_pos)
+            last_chars = [end - deletedCars - 1 for _, end in match.regs[1:]]
+            ends = getRunsIndexFromPositions(paragraph, last_chars)
+            for start, end in zip(reversed(starts), reversed(ends)):
+                if start is None or end is None or start[0] >= end[0]:
                     continue
-                while runs[i][0] > runs[i-1][0]+1: # if the two markers are not in the same run, we merge all runs between them to have the content in one run
-                    do_merge_runs(paragraph,  runs[i][0]-1, runs[i][0])
-                    runs[i] = (runs[i][0]-1, 0)
+                group = paragraph.all_runs[start[0]:end[0]+1]
+                if any(isinstance(run.element.getparent(), CT_Hyperlink) for run in group):
+                    continue
+                for i in range(end[0], start[0], -1):
+                    do_merge_runs(paragraph, i-1, i)
 
         runs_delimiters = [x[0] for x in getRunsIndexFromPositions(paragraph, core_pos) if x is not None] # recalculate runs index after splits
         last_run = getRunsIndexFromPositions(paragraph, [end_pos])[0]
